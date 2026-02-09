@@ -1,0 +1,167 @@
+#include <FastLED.h>
+
+// Настройка светодиодов
+#define NUM_LEDS 8
+#define DATA_PIN 6
+
+CRGB leds[NUM_LEDS];
+
+// Массив для хранения состояний светодиодов
+int ledStates[NUM_LEDS][3] = {0}; // [R, G, B] для каждого светодиода
+
+void setup() {
+  Serial.begin(9600);
+  FastLED.addLeds<WS2812, DATA_PIN, GRB>(leds, NUM_LEDS);
+  FastLED.setBrightness(50);
+  
+  // Инициализация всех светодиодов выключенными
+  for(int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = CRGB::Black;
+  }
+  FastLED.show();
+  
+  Serial.println("Arduino готов к приему команд");
+}
+
+void loop() {
+  // Чтение команд с Serial порта
+  if(Serial.available() > 0) {
+    String command = Serial.readStringUntil('\n');
+    command.trim();
+    processCommand(command);
+  }
+  
+  delay(10);
+}
+
+void processCommand(String cmd) {
+  // Формат команд:
+  // led,номер,цвет,значение (0-255)
+  // led,0,r,255 - включить красный на светодиоде 0
+  // led,0,all,0 - выключить светодиод 0
+  // mode,effect - включить эффект
+  // bright,значение - изменить яркость (0-255)
+  
+  // Разделяем команду на части
+  int firstComma = cmd.indexOf(',');
+  if(firstComma == -1) {
+    // Простые команды
+    if(cmd == "all_off") {
+      allOff();
+    } else if(cmd == "all_on") {
+      allOn();
+    } else if(cmd.startsWith("effect_")) {
+      runEffect(cmd.substring(7));
+    }
+    return;
+  }
+  
+  String part1 = cmd.substring(0, firstComma);
+  String rest = cmd.substring(firstComma + 1);
+  
+  if(part1 == "led") {
+    // Управление конкретным светодиодом
+    int secondComma = rest.indexOf(',');
+    if(secondComma == -1) return;
+    
+    int ledNum = rest.substring(0, secondComma).toInt();
+    if(ledNum < 0 || ledNum >= NUM_LEDS) return;
+    
+    String rest2 = rest.substring(secondComma + 1);
+    int thirdComma = rest2.indexOf(',');
+    if(thirdComma == -1) return;
+    
+    String color = rest2.substring(0, thirdComma);
+    int value = rest2.substring(thirdComma + 1).toInt();
+    value = constrain(value, 0, 255);
+    
+    setLedColor(ledNum, color, value);
+    
+  } else if(part1 == "bright") {
+    // Изменение яркости
+    int brightness = rest.toInt();
+    brightness = constrain(brightness, 0, 255);
+    FastLED.setBrightness(brightness);
+    FastLED.show();
+    
+  } else if(part1 == "mode") {
+    // Режимы работы
+    if(rest == "rainbow") {
+      rainbowEffect();
+    } else if(rest == "breath") {
+      breathEffect();
+    }
+  }
+}
+
+void setLedColor(int ledNum, String color, int value) {
+  if(color == "r") {
+    leds[ledNum].r = value;
+    ledStates[ledNum][0] = value;
+  } else if(color == "g") {
+    leds[ledNum].g = value;
+    ledStates[ledNum][1] = value;
+  } else if(color == "b") {
+    leds[ledNum].b = value;
+    ledStates[ledNum][2] = value;
+  } else if(color == "all") {
+    leds[ledNum] = CRGB(value, value, value);
+    for(int i = 0; i < 3; i++) {
+      ledStates[ledNum][i] = value;
+    }
+  }
+  
+  FastLED.show();
+}
+
+void allOff() {
+  for(int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = CRGB::Black;
+    for(int j = 0; j < 3; j++) {
+      ledStates[i][j] = 0;
+    }
+  }
+  FastLED.show();
+}
+
+void allOn() {
+  for(int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = CRGB::White;
+    for(int j = 0; j < 3; j++) {
+      ledStates[i][j] = 255;
+    }
+  }
+  FastLED.show();
+}
+
+// Эффекты
+void rainbowEffect() {
+  static uint8_t hue = 0;
+  for(int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = CHSV(hue + (i * 256 / NUM_LEDS), 255, 255);
+  }
+  FastLED.show();
+  hue++;
+}
+
+void breathEffect() {
+  static uint8_t brightness = 0;
+  static bool increasing = true;
+  
+  for(int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = CRGB(brightness, brightness, brightness);
+  }
+  FastLED.show();
+  
+  if(increasing) {
+    brightness++;
+    if(brightness >= 255) increasing = false;
+  } else {
+    brightness--;
+    if(brightness <= 0) increasing = true;
+  }
+}
+
+void runEffect(String effectName) {
+  // Дополнительные эффекты можно добавить здесь
+}
